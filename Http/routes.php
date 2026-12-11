@@ -7,7 +7,7 @@ Route::group( [ 'middleware' => 'web', 'prefix' => \Helper::getSubdirectory(), '
 		Route::get( '/whmcs/api/search-clients', [
 				'uses'       => 'LJPcWHMCSModuleController@searchClients',
 				'middleware' => $middleWare,
-				'roles'      => [ 'user', 'admin' ],
+				'roles'      => [ 'admin' ],
 				'laroute'    => true,
 		] )->name( 'whmcs.api.search_client' );
 
@@ -21,7 +21,7 @@ Route::group( [ 'middleware' => 'web', 'prefix' => \Helper::getSubdirectory(), '
 		Route::post( '/whmcs/api/manual-connect', [
 				'uses'       => 'LJPcWHMCSModuleController@manualConnect',
 				'middleware' => $middleWare,
-				'roles'      => [ 'user', 'admin' ],
+				'roles'      => [ 'admin' ],
 				'laroute'    => true,
 		] )->name( 'whmcs.api.manual-connect' );
 
@@ -35,7 +35,7 @@ Route::group( [ 'middleware' => 'web', 'prefix' => \Helper::getSubdirectory(), '
 		Route::get( '/whmcs/api/login-as-client', [
 				'uses'       => 'LJPcWHMCSModuleController@loginAsClient',
 				'middleware' => $middleWare,
-				'roles'      => [ 'user', 'admin' ],
+				'roles'      => [ 'admin' ],
 				'laroute'    => true,
 		] )->name( 'whmcs.api.login_as_client' );
 

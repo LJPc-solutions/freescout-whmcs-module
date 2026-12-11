@@ -8,7 +8,9 @@
             <span class="caret"></span>
         </button>
         <ul class="dropdown-menu" aria-labelledby="whmcs-module__actions">
+            @if (auth()->check() && auth()->user()->isAdmin())
             <li><a href="#" id="whmcs-module__login-as-client">{{__('Login as client')}}</a></li>
+            @endif
             <li><a href="#" id="whmcs-module__navigate-to-backend">{{__('Go to the backend')}}</a></li>
             <li role="separator" class="divider"></li>
             <li><a href="#" id="whmcs-module__disconnect">{{__('Disconnect')}}</a></li>

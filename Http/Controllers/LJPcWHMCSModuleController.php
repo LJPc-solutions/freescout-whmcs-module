@@ -2,6 +2,7 @@
 
 namespace Modules\LJPcWHMCSModule\Http\Controllers;
 
+use App\Conversation;
 use App\Customer;
 use DateTimeImmutable;
 use Exception;
@@ -16,6 +17,63 @@ use Option;
 
 class LJPcWHMCSModuleController extends Controller {
 		/**
+		 * Find the customer from the request, but only if the logged-in user may see it.
+		 * Admins see every customer. Other users only see customers with a conversation
+		 * they can open: a mailbox they have access to and, when they may only see
+		 * assigned conversations, one assigned to or created by them.
+		 *
+		 * @param Request $request
+		 *
+		 * @return Customer|JsonResponse
+		 */
+		private function findCustomer( Request $request ) {
+				$customer = Customer::find( $request->input( 'customer_id' ) );
+				if ( ! $customer ) {
+						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				}
+
+				$user = $request->user();
+				if ( ! $user ) {
+						return response()->json( [ 'success' => false, 'error' => 'Access denied' ], 403 );
+				}
+
+				if ( $user->isAdmin() ) {
+						return $customer;
+				}
+
+				$conversations = Conversation::where( 'customer_id', $customer->id )
+				                             ->whereIn( 'mailbox_id', $user->mailboxesIdsCanView() );
+
+				if ( $user->canSeeOnlyAssignedConversations() ) {
+						$conversations->where( function ( $query ) use ( $user ) {
+								$query->where( 'user_id', $user->id )->orWhere( 'created_by_user_id', $user->id );
+						} );
+				}
+
+				if ( ! $conversations->exists() ) {
+						return response()->json( [ 'success' => false, 'error' => 'Access denied' ], 403 );
+				}
+
+				return $customer;
+		}
+
+		/**
+		 * Only admins may search WHMCS clients, link a customer by hand or log in as a client.
+		 *
+		 * @param Request $request
+		 *
+		 * @return JsonResponse|null
+		 */
+		private function denyUnlessAdmin( Request $request ): ?JsonResponse {
+				$user = $request->user();
+				if ( $user && $user->isAdmin() ) {
+						return null;
+				}
+
+				return response()->json( [ 'success' => false, 'error' => 'Access denied' ], 403 );
+		}
+
+		/**
 		 * Search for WHMCS clients based on the provided search term and limit.
 		 *
 		 * @param Request $request
@@ -23,6 +81,10 @@ class LJPcWHMCSModuleController extends Controller {
 		 * @return JsonResponse
 		 */
 		public function searchClients( Request $request ): JsonResponse {
+				if ( $denied = $this->denyUnlessAdmin( $request ) ) {
+						return $denied;
+				}
+
 				$validator = Validator::make( $request->all(), [
 						'search' => 'required|string',
 						'limit'  => 'int',
@@ -84,9 +146,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				if ( $customer->getMeta( 'whmcs_connection_status' ) === 'connected' ) {
@@ -172,6 +234,10 @@ class LJPcWHMCSModuleController extends Controller {
 		 * @return JsonResponse
 		 */
 		public function manualConnect( Request $request ) {
+				if ( $denied = $this->denyUnlessAdmin( $request ) ) {
+						return $denied;
+				}
+
 				$validator = Validator::make( $request->all(), [
 						'customer_id' => 'required|int',
 						'whmcs_id'    => 'required|int',
@@ -181,12 +247,18 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
-				$whmcsId = $request->input( 'whmcs_id' );
+				$whmcsId = (int) $request->input( 'whmcs_id' );
+
+				// Only link to a client that exists in WHMCS.
+				$client = WHMCS::instance()->getClientDetails( [ 'clientid' => $whmcsId ] );
+				if ( empty( $client['client'] ) ) {
+						return response()->json( [ 'success' => false, 'error' => 'WHMCS client not found' ] );
+				}
 
 				// Save the WHMCS client ID to the customer
 				$customer->setMeta( 'whmcs_client_id', $whmcsId );
@@ -215,9 +287,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				$customer->setMeta( 'whmcs_client_id', null );
@@ -236,6 +308,10 @@ class LJPcWHMCSModuleController extends Controller {
 		 * @return JsonResponse
 		 */
 		public function loginAsClient( Request $request ) {
+				if ( $denied = $this->denyUnlessAdmin( $request ) ) {
+						return $denied;
+				}
+
 				$validator = Validator::make( $request->all(), [
 						'customer_id' => 'required|int',
 				] );
@@ -244,9 +320,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				$whmcsId = $customer->getMeta( 'whmcs_client_id' );
@@ -279,9 +355,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				$whmcsId = $customer->getMeta( 'whmcs_client_id' );
@@ -314,9 +390,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				$whmcsId = $customer->getMeta( 'whmcs_client_id' );
@@ -385,9 +461,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				$whmcsId = $customer->getMeta( 'whmcs_client_id' );
@@ -455,9 +531,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				$whmcsId = $customer->getMeta( 'whmcs_client_id' );
@@ -494,9 +570,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				$whmcsId = $customer->getMeta( 'whmcs_client_id' );
@@ -544,9 +620,9 @@ class LJPcWHMCSModuleController extends Controller {
 						return response()->json( [ 'success' => false, 'error' => 'Invalid request' ] );
 				}
 
-				$customer = Customer::find( $request->input( 'customer_id' ) );
-				if ( ! $customer ) {
-						return response()->json( [ 'success' => false, 'error' => 'Customer not found' ] );
+				$customer = $this->findCustomer( $request );
+				if ( $customer instanceof JsonResponse ) {
+						return $customer;
 				}
 
 				$whmcsId = $customer->getMeta( 'whmcs_client_id' );

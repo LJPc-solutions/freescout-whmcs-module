@@ -3,6 +3,7 @@
         <p>{{__('Automatic linking failed. No customer found in WHMCS with the same email address.')}}</p>
         <a href="#" class="btn btn-primary" id="whmcs-module__retry-autoconnect">{{__('Try again')}}</a>
     </div>
+    @if (auth()->check() && auth()->user()->isAdmin())
     <hr>
     <div>
         <p>{{__('Manual linking')}}</p>
@@ -16,4 +17,5 @@
             </div>
         </div>
     </div>
+    @endif
 </div>

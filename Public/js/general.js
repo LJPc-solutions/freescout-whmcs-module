@@ -1,6 +1,15 @@
 $(document).ready(function () {
     if (!window.hasOwnProperty('ljpcwhmcsmodule')) return;
 
+    // WHMCS data (names, addresses, ticket subjects) can be entered by the client, so escape it before it goes into HTML.
+    // WHMCS often returns values that are already HTML-encoded: decode those first so they are not shown double-encoded.
+    const escapeHtml = (value) => {
+        if (value === null || value === undefined) return '';
+        const textarea = document.createElement('textarea');
+        textarea.innerHTML = String(value);
+        return textarea.value.replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+    }
+
     const debounce = (callback, wait) => {
         let timeoutId = null;
         return (...args) => {
@@ -65,7 +74,7 @@ $(document).ready(function () {
                 ul.append(li);
             } else {
                 data.forEach(function (client) {
-                    const li = $('<li class="list-group-item list-group-item-action" data-whmcs-id="' + client.id + '"></li>');
+                    const li = $('<li class="list-group-item list-group-item-action" data-whmcs-id="' + escapeHtml(client.id) + '"></li>');
 
                     let displayText = '';
                     if (client.firstname && client.lastname) {
@@ -159,18 +168,18 @@ $(document).ready(function () {
 
                 let clientInfoHtml = `
   <div class="client-info">
-    <h2>${clientDetails.fullname || '-'}</h2>
-    <p><strong>${Lang.get('messages.whmcs_email')}:</strong> ${clientDetails.email || '-'}</p>
-    <p><strong>${Lang.get('messages.whmcs_company')}:</strong> ${clientDetails.companyname || '-'}</p>
-    <p><strong>${Lang.get('messages.whmcs_phone')}:</strong> ${clientDetails.phonenumberformatted || '-'}</p>
+    <h2>${escapeHtml(clientDetails.fullname || '-')}</h2>
+    <p><strong>${Lang.get('messages.whmcs_email')}:</strong> ${escapeHtml(clientDetails.email || '-')}</p>
+    <p><strong>${Lang.get('messages.whmcs_company')}:</strong> ${escapeHtml(clientDetails.companyname || '-')}</p>
+    <p><strong>${Lang.get('messages.whmcs_phone')}:</strong> ${escapeHtml(clientDetails.phonenumberformatted || '-')}</p>
     <p><strong>${Lang.get('messages.whmcs_address')}:</strong><br>
-      ${clientDetails.address1 || ''}<br>
-      ${clientDetails.address2 ? clientDetails.address2 + '<br>' : ''}
-      ${clientDetails.city || ''}, ${clientDetails.state || ''} ${clientDetails.postcode || ''}<br>
-      ${clientDetails.countryname || ''}
+      ${escapeHtml(clientDetails.address1 || '')}<br>
+      ${clientDetails.address2 ? escapeHtml(clientDetails.address2) + '<br>' : ''}
+      ${escapeHtml(clientDetails.city || '')}, ${escapeHtml(clientDetails.state || '')} ${escapeHtml(clientDetails.postcode || '')}<br>
+      ${escapeHtml(clientDetails.countryname || '')}
     </p>
     <p>
-        <strong>${Lang.get('messages.whmcs_status')}:</strong> ${clientDetails.status || '-'}<br />
+        <strong>${Lang.get('messages.whmcs_status')}:</strong> ${escapeHtml(clientDetails.status || '-')}<br />
         <small class="text-muted">${Lang.get('messages.whmcs_last_update')}: ${lastUpdate.toLocaleDateString() + ' ' + lastUpdate.toLocaleTimeString()}</small>
     </p>
   </div>
@@ -208,9 +217,9 @@ $(document).ready(function () {
                     ul.append(li);
                 } else {
                     data.invoices.forEach(function (invoice) {
-                        const li = $('<li class="list-group-item list-group-item-action" data-invoice-id="' + invoice.id + '" data-invoice-url="' + invoice.url + '" title="' + invoice.status + '"></li>');
-                        const statusIndicator = '<span class="invoice-status-indicator ' + invoice.raw_status.toLowerCase() + '"></span>';
-                        li.html(statusIndicator + invoice.invoice_num + ' - ' + invoice.amount);
+                        const li = $('<li class="list-group-item list-group-item-action" data-invoice-id="' + escapeHtml(invoice.id) + '" data-invoice-url="' + escapeHtml(invoice.url) + '" title="' + escapeHtml(invoice.status) + '"></li>');
+                        const statusIndicator = '<span class="invoice-status-indicator ' + escapeHtml(invoice.raw_status.toLowerCase()) + '"></span>';
+                        li.html(statusIndicator + escapeHtml(invoice.invoice_num) + ' - ' + escapeHtml(invoice.amount));
                         ul.append(li);
                     });
                 }
@@ -251,8 +260,8 @@ $(document).ready(function () {
                     ul.append(li);
                 } else {
                     data.tickets.forEach(function (ticket) {
-                        const li = $('<li class="list-group-item list-group-item-action" data-ticket-id="' + ticket.id + '" data-ticket-url="' + ticket.url + '" title="' + ticket.status + '"></li>');
-                        li.html('#' + ticket.tid + ' - ' + ticket.subject);
+                        const li = $('<li class="list-group-item list-group-item-action" data-ticket-id="' + escapeHtml(ticket.id) + '" data-ticket-url="' + escapeHtml(ticket.url) + '" title="' + escapeHtml(ticket.status) + '"></li>');
+                        li.html('#' + escapeHtml(ticket.tid) + ' - ' + escapeHtml(ticket.subject));
                         ul.append(li);
                     });
                 }
@@ -293,8 +302,8 @@ $(document).ready(function () {
                     ul.append(li);
                 } else {
                     data.emails.forEach(function (email) {
-                        const li = $('<li class="list-group-item list-group-item-action" data-email-id="' + email.id + '" data-email-url="' + email.url + '" title="' + email.status + '"></li>');
-                        li.html(email.subject);
+                        const li = $('<li class="list-group-item list-group-item-action" data-email-id="' + escapeHtml(email.id) + '" data-email-url="' + escapeHtml(email.url) + '" title="' + escapeHtml(email.status) + '"></li>');
+                        li.html(escapeHtml(email.subject));
                         ul.append(li);
                     });
                 }
@@ -336,20 +345,20 @@ $(document).ready(function () {
                     ul.append(li);
                 } else {
                     data.services.forEach(function (service) {
-                        const li = $('<li class="list-group-item list-group-item-action" data-service-id="' + service.id + '" data-service-url="' + service.url + '" title="' + service.status + '"></li>');
-                        const statusIndicator = '<span class="invoice-status-indicator ' + service.status.toLowerCase() + '"></span>';
-                        let name = statusIndicator + service.name;
+                        const li = $('<li class="list-group-item list-group-item-action" data-service-id="' + escapeHtml(service.id) + '" data-service-url="' + escapeHtml(service.url) + '" title="' + escapeHtml(service.status) + '"></li>');
+                        const statusIndicator = '<span class="invoice-status-indicator ' + escapeHtml(service.status.toLowerCase()) + '"></span>';
+                        let name = statusIndicator + escapeHtml(service.name);
                         if (service.hasOwnProperty('domain') && service.domain.length > 0) {
-                            name += ' (' + service.domain + ')';
+                            name += ' (' + escapeHtml(service.domain) + ')';
                         }
                         li.html(name);
                         ul.append(li);
                     });
 
                     data.domains.forEach(function (domain) {
-                        const li = $('<li class="list-group-item list-group-item-action" data-domain-id="' + domain.id + '" data-domain-url="' + domain.url + '" title="' + domain.status + '"></li>');
-                        const statusIndicator = '<span class="invoice-status-indicator ' + domain.status.toLowerCase() + '"></span>';
-                        li.html(statusIndicator + domain.domainname);
+                        const li = $('<li class="list-group-item list-group-item-action" data-domain-id="' + escapeHtml(domain.id) + '" data-domain-url="' + escapeHtml(domain.url) + '" title="' + escapeHtml(domain.status) + '"></li>');
+                        const statusIndicator = '<span class="invoice-status-indicator ' + escapeHtml(domain.status.toLowerCase()) + '"></span>';
+                        li.html(statusIndicator + escapeHtml(domain.domainname));
                         ul.append(li);
                     });
                 }
